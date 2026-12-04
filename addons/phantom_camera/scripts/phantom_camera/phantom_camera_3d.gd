@@ -2116,6 +2116,13 @@ func emit_noise(value: Transform3D) -> void:
 ## Teleports the [param PhantomCamera3D] and [Camera3D] to their designated position,
 ## bypassing the damping process.
 func teleport_position() -> void:
+	# The Third Person follow root (ShapeCast3D) holds the follow damping state,
+	# so it needs to be snapped to the target as well, otherwise the camera
+	# will keep damping from its previous position after the teleport.
+	if _is_third_person_follow and _has_third_person_raycaster and \
+	is_instance_valid(_follow_third_person_shape_cast) and is_instance_valid(follow_target):
+		_follow_third_person_shape_cast.global_position = _get_target_position_offset()
+
 	_follow_velocity_ref = Vector3.ZERO
 	_lookahead_follow_reset = true
 	_reset_follow_lookahead()
