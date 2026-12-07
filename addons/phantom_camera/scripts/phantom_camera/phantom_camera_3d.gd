@@ -346,7 +346,7 @@ enum InteractiveDeadZone {
 
 ## A resource type that allows for overriding the [param Camera3D] node's
 ## properties.
-@export var camera_3d_resource: Camera3DResource = null:
+@export var camera_3d_resource: Camera3DResource = Camera3DResource.new():
 	set = set_camera_3d_resource,
 	get = get_camera_3d_resource
 
@@ -457,7 +457,7 @@ var _follow_axis_lock_value: Vector3 = Vector3.ZERO
 ## The amount of [param seconds] to look ahead of the [param follow target]'s position per axis based on
 ## the [param follow target]'s velocity.[br]
 ## Each axis has its own prediction time in [param seconds].[br][br]
-## A value of [param 0] can be set either to disable lookahead for the corresponding axis.
+## A value of [param 0] can be set to disable lookahead for the corresponding axis.
 @export_custom(PROPERTY_HINT_LINK, "0, 1, 0.001, suffix:s") var follow_lookahead_time: Vector3 = Vector3(0.1, 0.1, 0.1):
 	set = set_follow_lookahead_time,
 	get = get_follow_lookahead_time
@@ -495,7 +495,7 @@ var _follow_axis_lock_value: Vector3 = Vector3.ZERO
 @export_subgroup("Dead Zones")
 ## Defines the left and right dead zone areas. While the target is within it, the
 ## [param PhantomCamera3D] will not move in the horizontal axis.
-## If the targeted node leaves the horizontal bounds, the
+## If the [member follow_target] node leaves the horizontal bounds, the
 ## [param PhantomCamera3D] will follow the target horizontally to keep
 ## it within bounds.[br]
 ## [b]X[/b] = Left Dead Zone[br]
@@ -506,9 +506,9 @@ var _follow_axis_lock_value: Vector3 = Vector3.ZERO
 	get = get_dead_zone_width
 
 ## Defines the top and bottom dead zone areas. While the target is within it, the
-## [param PhantomCamera3D] will not move in the vertical axis.
-## If the targeted node leaves the vertical bounds, the
-## [param PhantomCamera3D] will follow the target vertically to keep
+## [param PCam3D] will not move in the vertical axis.
+## If the [member follow_target] node leaves the vertical bounds, the
+## [param PCam3D] will follow the target vertically to keep
 ## it within bounds.[br]
 ## [b]X[/b] = Top Dead Zone[br]
 ## [b]Y[/b] = Bottom Dead Zone[br]
@@ -517,9 +517,9 @@ var _follow_axis_lock_value: Vector3 = Vector3.ZERO
 	set = set_dead_zone_height,
 	get = get_dead_zone_height
 
-## Defines the depth dead zone area, or the local z-axis distance.
-## By default the camera will keep a persistent distance between itself and its target in the forward axis.[br]
-## Changing this value will add a dead zone where the camera will remain still if the target gets further or closer to it.[br]
+## Defines the depth, or the local z-axis distance, dead zone area.
+## By default the camera will keep a persistent distance between itself and the [member follow_target] in the forward axis.[br]
+## Setting a value will add a dead zone where the camera will remain still if the [member follow_target] gets further or closer to it.[br]
 ## [b]X-value[/b] represents the maximum z dead space, i.e. the space behind the [member follow_target] and target itself.[br]
 ## [b]Y-value[/b] represents the minimum z dead space, i.e. between the camera and the [member follow_target].[br][br]
 ## Note: This is only used for the [enum FollowMode.FramedFollow] mode.
@@ -541,7 +541,7 @@ var _follow_axis_lock_value: Vector3 = Vector3.ZERO
 		show_viewfinder_in_play = value
 		viewfinder_at_runtime_changed.emit()
 
-## Defines where the [member dead_zone_width] and [member dead_zone_height] edges should be editable from dragged from.[br]
+## Defines where the [member dead_zone_width] and [member dead_zone_height] edges should be editable by dragging the edges of the dead zone lines.[br]
 ## By default, it is editable from both the editor viewfinder and at runtime.
 @export var interactive_dead_zone: InteractiveDeadZone = InteractiveDeadZone.ALL:
 	set(value):
@@ -618,7 +618,7 @@ var horizontal_rotation_offset: float = 0.0:
 	get = get_look_at_lookahead
 
 @export_subgroup("Lookahead")
-## The amount of [param seconds] to look ahead of the the [param follow target]'s position per axis based on
+## The amount of [param seconds] to look ahead of the [param follow target]'s position per axis based on
 ## the [param follow target]'s velocity.
 @export_range(0.0, 1.0, 0.01, "suffix:s") var look_at_lookahead_time: float = 0.1:
 	set = set_look_at_lookahead_time,
@@ -647,8 +647,7 @@ var horizontal_rotation_offset: float = 0.0:
 	set = set_look_at_lookahead_max,
 	get = get_look_at_lookahead_max
 
-## The maximum [member look_at_lookahead] velocity in [param meters per second].
-## The look at target's velocity will be clamped within this bound before applying lookahead time.
+## The maximum [member look_at_lookahead] velocity in [param meters per second] that will be tracked.
 @export_custom(PROPERTY_HINT_NONE, "suffix:m/s") var look_at_lookahead_max_value: float = 5.0:
 	set = set_look_at_max_lookahead_value,
 	get = get_look_at_max_lookahead_value
@@ -760,17 +759,20 @@ var _is_editor: bool
 var _is_editor_runtime: bool
 
 var _is_active: bool = false
+var _camera_3d_resource: Camera3DResource = Camera3DResource.new()
 
 var _is_third_person_follow: bool = false
+var _has_third_person_shape: bool = true
 var _camera_target: Node3D = self # Calculates the position of the camera in the editor, uses instantiated ShapeCast3D node when running the scene
 
 var _should_follow: bool = false
 var _follow_target_physics_based: bool = false
 
-var _prev_position: Vector3
-var _prev_rotation: Quaternion
-var _prev_follow_distance: float
-var _center_on_active: bool
+var _has_scene_camera: bool = false
+var _prev_position: Vector3 = Vector3.ZERO
+var _prev_rotation: Quaternion = quaternion
+var _prev_follow_distance: float = follow_distance
+var _center_on_active: bool = true
 
 var _follow_target_physics_class: FollowTargetPhysicsClass = FollowTargetPhysicsClass.OTHER
 var _character_body_3d: CharacterBody3D = null
@@ -820,11 +822,11 @@ var _viewport_aspect_ratio: float = 1.77:
 	get:
 		var viewport_size: Vector2 = get_viewport().get_visible_rect().size
 		return viewport_size.x / viewport_size.y
-var _is_previous_tick_valid: bool
+var _is_previous_tick_valid: bool = false
 
 var _follow_third_person_shape_cast: ShapeCast3D
 var _has_third_person_raycaster: bool = false
-var _third_person_excluded_objets: Array[RID]
+var _third_person_excluded_objects: Array[RID]
 
 var _has_noise_resource: bool = false
 
@@ -1079,20 +1081,20 @@ func _validate_property(property: Dictionary) -> void:
 	## Align With Viewport
 	##########################
 	if property.name == 'align_transform_with_view' and \
-	(_should_look_at == true or _should_follow == true):
+	(_should_look_at or _should_follow):
 		property.usage = PROPERTY_USAGE_NO_EDITOR
 
 	if property.name == 'align_position_with_view' and \
 	(
-		_should_follow == true or \
-		_should_follow == true and follow_mode == FollowMode.THIRD_PERSON
+		_should_follow or \
+		_should_follow and follow_mode == FollowMode.THIRD_PERSON
 	):
 		property.usage = PROPERTY_USAGE_NO_EDITOR
 
 	if property.name == 'align_rotation_with_view' and \
 	(
-		_should_look_at == true or \
-		_should_follow == true and follow_mode == FollowMode.THIRD_PERSON
+		_should_look_at or \
+		_should_follow and follow_mode == FollowMode.THIRD_PERSON
 	):
 		property.usage = PROPERTY_USAGE_NO_EDITOR
 
@@ -1122,6 +1124,8 @@ func _enter_tree() -> void:
 		FollowMode.GROUP:
 			_follow_targets_size_check()
 			_should_follow_checker()
+		FollowMode.FRAMED:
+			_has_scene_camera = is_instance_valid(get_viewport().get_camera_3d())
 		_:
 			_should_follow_checker()
 
@@ -1150,14 +1154,24 @@ func _ready():
 					_follow_third_person_shape_cast.top_level = true
 					_follow_third_person_shape_cast.collision_mask = collision_mask
 					_follow_third_person_shape_cast.target_position = Vector3(0, 0, spring_length)
-					if shape: _follow_third_person_shape_cast.shape = shape
 					_follow_third_person_shape_cast.margin = margin
+					if shape:
+						_follow_third_person_shape_cast.shape = shape
+					else: ## Assigning a temporary Shape3D as ShapeCast3D requires one upon initialization
+						var temp_shape: SphereShape3D = SphereShape3D.new()
+						temp_shape.radius = 0.01
+						_follow_third_person_shape_cast.shape = temp_shape
+						_has_third_person_shape = false
+
 					# Stores the rotation value as the rotation gets skewed after
 					# the ShapeCast3D is instantiated for some reason...
 					var initial_rotation: Vector3 = global_rotation
 					if _should_follow:
-						_third_person_excluded_objets.append(follow_target)
-						for excluded_object in _third_person_excluded_objets:
+						if follow_target is CollisionObject3D:
+							var follow_target_rid: RID = follow_target.get_rid()
+							_third_person_excluded_objects.append(follow_target_rid)
+						for excluded_object in _third_person_excluded_objects:
+							if not excluded_object is RID: continue
 							_follow_third_person_shape_cast.add_exception_rid(excluded_object)
 					get_parent().add_child.call_deferred(_follow_third_person_shape_cast)
 
@@ -1327,25 +1341,26 @@ func _set_follow_position(delta: float) -> void:
 		FollowMode.FRAMED:
 			if _is_editor:
 				target_position = follow_target.global_position + follow_offset + (global_basis.z * follow_distance)
-				var unprojected_position: Vector2 = _get_raw_unprojected_position()
-				var viewport_width: float = get_viewport().size.x
-				var viewport_height: float = get_viewport().size.y
-				var camera_aspect: int = get_viewport().get_camera_3d().keep_aspect
-				var visible_rect_size: Vector2 = get_viewport().get_visible_rect().size
+				if _has_scene_camera:
+					var unprojected_position: Vector2 = _get_raw_unprojected_position()
+					var viewport_width: float = get_viewport().size.x
+					var viewport_height: float = get_viewport().size.y
+					var camera_aspect: int = get_viewport().get_camera_3d().keep_aspect
+					var visible_rect_size: Vector2 = get_viewport().get_visible_rect().size
 
-				unprojected_position = unprojected_position - visible_rect_size / 2
-				if camera_aspect == Camera3D.KEEP_HEIGHT:
-					# Landscape View
-					var aspect_ratio_scale: float = viewport_width / viewport_height
-					unprojected_position.x = (unprojected_position.x / aspect_ratio_scale + 1) / 2
-					unprojected_position.y = (unprojected_position.y + 1) / 2
-				else:
-					# Portrait View
-					var aspect_ratio_scale: float = viewport_height / viewport_width
-					unprojected_position.x = (unprojected_position.x + 1) / 2
-					unprojected_position.y = (unprojected_position.y / aspect_ratio_scale + 1) / 2
+					unprojected_position = unprojected_position - visible_rect_size / 2
+					if camera_aspect == Camera3D.KEEP_HEIGHT:
+						# Landscape View
+						var aspect_ratio_scale: float = viewport_width / viewport_height
+						unprojected_position.x = (unprojected_position.x / aspect_ratio_scale + 1) / 2
+						unprojected_position.y = (unprojected_position.y + 1) / 2
+					else:
+						# Portrait View
+						var aspect_ratio_scale: float = viewport_height / viewport_width
+						unprojected_position.x = (unprojected_position.x + 1) / 2
+						unprojected_position.y = (unprojected_position.y / aspect_ratio_scale + 1) / 2
 
-					viewport_position = unprojected_position
+						viewport_position = unprojected_position
 
 				_set_camera_position(target_position)
 				_set_follow_gizmo_line_position(target_position)
@@ -1395,8 +1410,8 @@ func _set_follow_position(delta: float) -> void:
 					camera_offset.z = dead_zone_depth_max - target_z
 
 				## Defines the screen size based on whether if the perspective or orthogonal projection setting.
-				var screen_size: float = camera_3d_resource.size if \
-					camera_3d_resource.projection == camera_3d_resource.ProjectionType.ORTHOGONAL else \
+				var screen_size: float = size / 2 if \
+					projection == Camera3DResource.ProjectionType.ORTHOGONAL else \
 					tan(deg_to_rad(0.5 * fov)) * (target_z - camera_offset.z)
 
 				## NOTE - 0 is for potential future Dead Zone Limit
@@ -1579,7 +1594,7 @@ func _set_third_person_camera(follow_position: Vector3) -> void:
 			var shape_params: PhysicsShapeQueryParameters3D = PhysicsShapeQueryParameters3D.new()
 			shape_params.shape = _follow_third_person_shape_cast.shape
 			shape_params.transform = _follow_third_person_shape_cast.global_transform
-			shape_params.exclude = _third_person_excluded_objets
+			shape_params.exclude = _third_person_excluded_objects
 			shape_params.motion = motion
 			shape_params.collision_mask = collision_mask
 
@@ -2253,6 +2268,11 @@ func set_host_layers_value(layer: int, value: bool) -> void:
 func get_host_layers() -> int:
 	return host_layers
 
+## Used by [PhantomCameraHost] to determine if a default pyramid shape should be assigned to the ShapeCast3D used
+## for Third Person Follow.
+func has_third_person_shape() -> bool:
+	return _has_third_person_shape
+
 
 ## Gets the current follow mode as an enum int based on [member FollowMode] enum.[br]
 ## [b]Note:[/b] Setting [member follow_mode] has purposely not been added.
@@ -2573,29 +2593,29 @@ func get_margin() -> float:
 
 ## Adds a [Node3D] by [CollisionObject3D] that should collide with in [enum FollowMode.THIRD_PERSON].
 func add_exception(value: CollisionObject3D) -> void:
-	_third_person_excluded_objets.append(value)
+	_third_person_excluded_objects.append(value)
 
 ## Adds a [Node3D] by [RID] that should collide with in [enum FollowMode.THIRD_PERSON].
 func add_exception_rid(value: RID) -> void:
-	_third_person_excluded_objets.append(value)
+	_third_person_excluded_objects.append(value)
 
 
 ## Excludes a [Node3D] by [CollisionObject3D] from being collided with in [enum FollowMode.THIRD_PERSON].
 func remove_exception(value: CollisionObject3D) -> void:
-	_third_person_excluded_objets.erase(value)
+	_third_person_excluded_objects.erase(value)
 
 ## Excludes a [Node3D] by [RID] from being collided with in [enum FollowMode.THIRD_PERSON].
 func remove_exception_rid(value: RID) -> void:
-	_third_person_excluded_objets.erase(value)
+	_third_person_excluded_objects.erase(value)
 
 
 ## Clears all [Node3D]s from being collided with in [enum FollowMode.THIRD_PERSON].
 func clear_exceptions(include_follow_target: bool = false) -> void:
 	if include_follow_target:
-		_third_person_excluded_objets.clear()
+		_third_person_excluded_objects.clear()
 	else:
-		_third_person_excluded_objets.clear()
-		_third_person_excluded_objets.append(follow_target)
+		_third_person_excluded_objects.clear()
+		_third_person_excluded_objects.append(follow_target)
 
 
 func set_draw_follow_line(value: bool) -> void:
@@ -2660,7 +2680,7 @@ func set_look_at_targets(value: Array[Node3D]) -> void:
 	notify_property_list_changed()
 
 ## Appends a [Node3D] to [member look_at_targets] array.
-func append_look_at_target(value: Node3D) -> void:
+func append_look_at_targets(value: Node3D) -> void:
 	if not is_instance_valid(value):
 		printerr(value, "is an invalid Node3D instance")
 		return
@@ -3001,11 +3021,17 @@ func get_inactive_update_mode() -> int:
 
 ## Assigns a [Camera3DResource].
 func set_camera_3d_resource(value: Camera3DResource) -> void:
-	camera_3d_resource = value
-	camera_3d_resource_changed.emit()
 	if value:
-		if not camera_3d_resource.changed.is_connected(_camera_resource_changed):
-			camera_3d_resource.changed.connect(_camera_resource_changed)
+		camera_3d_resource = value
+		_camera_3d_resource = value
+	else:
+		camera_3d_resource = Camera3DResource.new()
+		_camera_3d_resource = camera_3d_resource
+
+	if not camera_3d_resource.changed.is_connected(_camera_resource_changed):
+		camera_3d_resource.changed.connect(_camera_resource_changed)
+
+	camera_3d_resource_changed.emit()
 
 ## Gets the [Camera3DResource].
 func get_camera_3d_resource() -> Camera3DResource:
@@ -3013,42 +3039,31 @@ func get_camera_3d_resource() -> Camera3DResource:
 
 
 func set_keep_aspect(value: int) -> void:
-	if not camera_3d_resource:
-		printerr("Can't assign a keep_aspect value. No Camera3DResource assigned to ", name)
-		return
-	keep_aspect = value
+	_camera_3d_resource.keep_aspect = value
 	camera_3d_resource_property_changed.emit("keep_aspect", value)
 
 func get_keep_aspect() -> Variant:
-	if not camera_3d_resource: return null
-	return camera_3d_resource.keep_aspect
+	return _camera_3d_resource.keep_aspect
 
 
 ## Assigns a new [member Camera3D.cull_mask] value.[br]
 ## [b]Note:[/b] This will override and make the [param Camera3DResource] unique to
 ## this [param PhantomCamera3D].
 func set_cull_mask(value: int) -> void:
-	if not camera_3d_resource:
-		printerr("Can't assign a cull_mask value. No Camera3DResource assigned to ", name)
-		return
-	camera_3d_resource.cull_mask = value
+	_camera_3d_resource.cull_mask = value
 	camera_3d_resource_property_changed.emit("cull_mask", value)
 
 ## Enables or disables a specific [member Camera3D.cull_mask] layer.[br]
 ## [b]Note:[/b] This will override and make the [param Camera3DResource] unique to
 ## this [param PhantomCamera3D].
 func set_cull_mask_value(layer_number: int, value: bool) -> void:
-	if not camera_3d_resource:
-		printerr("Can't assign a cull_mask value. No Camera3DResource assigned to ", name)
-		return
 	var mask: int = _set_layer(get_cull_mask(), layer_number, value)
-	camera_3d_resource.cull_mask = mask
+	_camera_3d_resource.cull_mask = mask
 	camera_3d_resource_property_changed.emit("cull_mask", mask)
 
 ## Gets the [member Camera3D.cull_mask] value assigned to the [Camera3DResource].
 func get_cull_mask() -> Variant:
-	if not camera_3d_resource: return null
-	return camera_3d_resource.cull_mask
+	return _camera_3d_resource.cull_mask
 
 
 ## Assigns a new [Environment] resource to the [Camera3DResource].
@@ -3084,132 +3099,96 @@ func get_compositor() -> Compositor:
 ## [b]Note:[/b] This will override and make the [param Camera3DResource] unique to
 ## this [param PhantomCamera3D].
 func set_h_offset(value: float) -> void:
-	if not camera_3d_resource:
-		printerr("Can't assign a h_offset value. No Camera3DResource assigned to ", name)
-		return
-	camera_3d_resource.h_offset = value
+	_camera_3d_resource.h_offset = value
 	camera_3d_resource_property_changed.emit("h_offset", value)
 
 ## Gets the [member Camera3D.h_offset] value assigned to the [param Camera3DResource].
-func get_h_offset() -> Variant:
-	if not camera_3d_resource: return null
-	return camera_3d_resource.h_offset
+func get_h_offset() -> float:
+	return _camera_3d_resource.h_offset
 
 
 ## Assigns a new [Camera3D.v_offset] value.[br]
 ## [b]Note:[/b] This will override and make the [param Camera3DResource] unique to
 ## this [param PhantomCamera3D].
 func set_v_offset(value: float) -> void:
-	if not camera_3d_resource:
-		printerr("Can't assign a v_offset value. No Camera3DResource assigned to ", name)
-		return
-	camera_3d_resource.v_offset = value
+	_camera_3d_resource.v_offset = value
 	camera_3d_resource_property_changed.emit("v_offset", value)
 
 ## Gets the [member Camera3D.v_offset] value assigned to the [param Camera3DResource].
-func get_v_offset() -> Variant:
-	if not camera_3d_resource: return null
-	return camera_3d_resource.v_offset
+func get_v_offset() -> float:
+	return _camera_3d_resource.v_offset
 
 
 ## Assigns a new [Camera3D.projection] value.[br]
 ## [b]Note:[/b] This will override and make the [param Camera3DResource] unique to
 ## this [param PhantomCamera3D].
 func set_projection(value: int) -> void:
-	if not camera_3d_resource:
-		printerr("Can't assign a projection value. No Camera3DResource assigned to ", name)
-		return
-	camera_3d_resource.projection = value
+	_camera_3d_resource.projection = value
 	camera_3d_resource_property_changed.emit("projection", value)
 
 ## Gets the [member Camera3D.projection] value assigned to the [param Camera3DResource].
-func get_projection() -> Variant:
-	if not camera_3d_resource: return null
-	return camera_3d_resource.projection
+func get_projection() -> int:
+	return _camera_3d_resource.projection
 
 
 ## Assigns a new [member Camera3D.fov] value.[br]
 ## [b]Note:[/b] This will override and make the [param Camera3DResource] unique to
 ## this [param PhantomCamera3D].
 func set_fov(value: float) -> void:
-	if not camera_3d_resource:
-		printerr("Can't assign a fov value. No Camera3DResource assigned to ", name)
-		return
-	camera_3d_resource.fov = value
+	_camera_3d_resource.fov = value
 	camera_3d_resource_property_changed.emit("fov", value)
 
 ## Gets the [member Camera3D.fov] value assigned to the [param Camera3DResource].
-func get_fov() -> Variant:
-	if not camera_3d_resource: return null
-	return camera_3d_resource.fov
+func get_fov() -> float:
+	return _camera_3d_resource.fov
 
 
 ## Assigns a new [member Camera3D.size] value.[br]
 ## [b]Note:[/b] This will override and make the [param Camera3DResource] unique to
 ## this [param PhantomCamera3D].
 func set_size(value: float) -> void:
-	if not camera_3d_resource:
-		printerr("Can't assign a size value. No Camera3DResource assigned to ", name)
-		return
-	camera_3d_resource.size = value
+	_camera_3d_resource.size = value
 	camera_3d_resource_property_changed.emit("size", value)
 
 ## Gets the [member Camera3D.size] value assigned to the [param Camera3DResource].
-func get_size() -> Variant:
-	if not camera_3d_resource: return null
-	return camera_3d_resource.size
+func get_size() -> float:
+	return _camera_3d_resource.size
 
 
 ## Assigns a new [member Camera3D.frustum_offset] value.[br]
 ## [b]Note:[/b] This will override and make the [param Camera3DResource] unique to
 ## this [param PhantomCamera3D].
 func set_frustum_offset(value: Vector2) -> void:
-	if not camera_3d_resource:
-		printerr("Can't assign a frustum_offset value. No Camera3DResource assigned to ", name)
-		return
-	camera_3d_resource.frustum_offset = value
+	_camera_3d_resource.frustum_offset = value
 	camera_3d_resource_property_changed.emit("frustum_offset", value)
 
 ## Gets the [member Camera3D.frustum_offset] value assigned to the [param Camera3DResource].
-func get_frustum_offset() -> Variant:
-	if not camera_3d_resource: return null
-	return camera_3d_resource.frustum_offset
+func get_frustum_offset() -> Vector2:
+	return _camera_3d_resource.frustum_offset
 
 
 ## Assigns a new [member Camera3D.near] value.[br]
 ## [b]Note:[/b] This will override and make the [param Camera3DResource] unique to
 ## this [param PhantomCamera3D].
 func set_near(value: float) -> void:
-	if not camera_3d_resource:
-		printerr("Can't assign a near value. No Camera3DResource assigned to ", name)
-		return
-	camera_3d_resource.near = value
+	_camera_3d_resource.near = value
 	camera_3d_resource_property_changed.emit("near", value)
 
 ## Gets the [member Camera3D.near] value assigned to the [param Camera3DResource].
-func get_near() -> Variant:
-	if not camera_3d_resource: return null
-	return camera_3d_resource.near
+func get_near() -> float:
+	return _camera_3d_resource.near
 
 
 ## Assigns a new [member Camera3D.far] value.[br]
 ## [b]Note:[/b] This will override and make the [param Camera3DResource] unique to
 ## this [param PhantomCamera3D].
 func set_far(value: float) -> void:
-	if not camera_3d_resource:
-		printerr("Can't assign a far value. No Camera3DResource assigned to ", name)
-		return
-	camera_3d_resource.far = value
+	_camera_3d_resource.far = value
 	camera_3d_resource_property_changed.emit("far", value)
 
 ## Gets the [member Camera3D.far] value assigned to the [param Camera3DResource].
-func get_far() -> Variant:
-	if not camera_3d_resource: return null
-	return camera_3d_resource.far
-
-
-# func get_follow_target_physics_based() -> bool:
-# 	return _follow_target_physics_based
+func get_far() -> float:
+	return _camera_3d_resource.far
 
 
 ## Used internally in phantom_camera_3d_gizmo.gd to check if the Follow line should be shown.

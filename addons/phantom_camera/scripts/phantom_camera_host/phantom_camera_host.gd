@@ -114,6 +114,8 @@ static var _stored_property_names: Dictionary[StringName, PackedStringArray] = {
 
 #region CameraAttributes
 
+var _camera_3d_attribute_resource: CameraAttributes = CameraAttributes.new()
+
 var _prev_cam_auto_exposure_scale: float = 0.4
 var _cam_auto_exposure_scale_changed: bool = false
 
@@ -566,38 +568,19 @@ func _assign_new_active_pcam(pcam: Node) -> void:
 			_active_pcam_3d.camera_3d_resource_property_changed.connect(_camera_3d_resource_property_changed)
 
 		# Checks if the Camera3DResource has changed from the previous active PCam3D
-		if _active_pcam_3d.camera_3d_resource:
-			# Signal to detect if the Camera3D properties are being changed in the inspector
-			# This is to prevent accidental misalignment between the Camera3D and Camera3DResource
-			if Engine.is_editor_hint():
-				if not Engine.get_singleton(&"EditorInterface").get_inspector().property_edited.is_connected(_camera_3d_edited):
-					Engine.get_singleton(&"EditorInterface").get_inspector().property_edited.connect(_camera_3d_edited)
-			if _prev_cam_h_offset != _active_pcam_3d.h_offset:
-				_cam_h_offset_changed = true
-			if _prev_cam_v_offset != _active_pcam_3d.v_offset:
-				_cam_v_offset_changed = true
-			if _prev_cam_fov != _active_pcam_3d.fov:
-				_cam_fov_changed = true
-			if _prev_cam_size != _active_pcam_3d.size:
-				_cam_size_changed = true
-			if _prev_cam_frustum_offset != _active_pcam_3d.frustum_offset:
-				_cam_frustum_offset_changed = true
-			if _prev_cam_near != _active_pcam_3d.near:
-				_cam_near_changed = true
-			if _prev_cam_far != _active_pcam_3d.far:
-				_cam_far_changed = true
-		else:
-			_cam_h_offset_changed = false
-			_cam_v_offset_changed = false
-			_cam_fov_changed = false
-			_cam_size_changed = false
-			_cam_frustum_offset_changed = false
-			_cam_near_changed = false
-			_cam_far_changed = false
-			_cam_attribute_changed = false
-			if Engine.is_editor_hint():
-				if Engine.get_singleton(&"EditorInterface").get_inspector().property_edited.is_connected(_camera_3d_edited):
-					Engine.get_singleton(&"EditorInterface").get_inspector().property_edited.disconnect(_camera_3d_edited)
+		# Signal to detect if the Camera3D properties are being changed in the inspector
+		# This is to prevent accidental misalignment between the Camera3D and Camera3DResource
+		if Engine.is_editor_hint():
+			if not Engine.get_singleton(&"EditorInterface").get_inspector().property_edited.is_connected(_camera_3d_edited):
+				Engine.get_singleton(&"EditorInterface").get_inspector().property_edited.connect(_camera_3d_edited)
+
+		_cam_h_offset_changed = true if _prev_cam_h_offset != _active_pcam_3d.h_offset else false
+		_cam_v_offset_changed = true if _prev_cam_v_offset != _active_pcam_3d.v_offset else false
+		_cam_fov_changed = true if _prev_cam_fov != _active_pcam_3d.fov else false
+		_cam_size_changed = true if _prev_cam_size != _active_pcam_3d.size else false
+		_cam_frustum_offset_changed = true if _prev_cam_frustum_offset != _active_pcam_3d.frustum_offset else false
+		_cam_near_changed = true if _prev_cam_near != _active_pcam_3d.near else false
+		_cam_far_changed = true if _prev_cam_far != _active_pcam_3d.far else false
 
 		# Attribute values are left for the tween to interpolate; the environment isn't tweened.
 		_sync_camera_resources([&"environment"])
@@ -931,24 +914,19 @@ func _noise_emitted_3d(noise_output: Transform3D) -> void:
 
 
 func _camera_3d_resource_changed() -> void:
-	if _active_pcam_3d.camera_3d_resource:
-		if Engine.is_editor_hint():
-			if not Engine.get_singleton(&"EditorInterface").get_inspector().property_edited.is_connected(_camera_3d_edited):
-				Engine.get_singleton(&"EditorInterface").get_inspector().property_edited.connect(_camera_3d_edited)
-		camera_3d.keep_aspect = _active_pcam_3d.keep_aspect
-		camera_3d.cull_mask = _active_pcam_3d.cull_mask
-		camera_3d.h_offset = _active_pcam_3d.h_offset
-		camera_3d.v_offset = _active_pcam_3d.v_offset
-		camera_3d.projection = _active_pcam_3d.projection
-		camera_3d.fov = _active_pcam_3d.fov
-		camera_3d.size = _active_pcam_3d.size
-		camera_3d.frustum_offset = _active_pcam_3d.frustum_offset
-		camera_3d.near = _active_pcam_3d.near
-		camera_3d.far = _active_pcam_3d.far
-	else:
-		if Engine.is_editor_hint():
-			if Engine.get_singleton(&"EditorInterface").get_inspector().property_edited.is_connected(_camera_3d_edited):
-				Engine.get_singleton(&"EditorInterface").get_inspector().property_edited.disconnect(_camera_3d_edited)
+	if Engine.is_editor_hint():
+		if not Engine.get_singleton(&"EditorInterface").get_inspector().property_edited.is_connected(_camera_3d_edited):
+			Engine.get_singleton(&"EditorInterface").get_inspector().property_edited.connect(_camera_3d_edited)
+	camera_3d.keep_aspect = _active_pcam_3d.keep_aspect
+	camera_3d.cull_mask = _active_pcam_3d.cull_mask
+	camera_3d.h_offset = _active_pcam_3d.h_offset
+	camera_3d.v_offset = _active_pcam_3d.v_offset
+	camera_3d.projection = _active_pcam_3d.projection
+	camera_3d.fov = _active_pcam_3d.fov
+	camera_3d.size = _active_pcam_3d.size
+	camera_3d.frustum_offset = _active_pcam_3d.frustum_offset
+	camera_3d.near = _active_pcam_3d.near
+	camera_3d.far = _active_pcam_3d.far
 
 func _camera_3d_edited(value: StringName) -> void:
 	if not Engine.get_singleton(&"EditorInterface").get_inspector().get_edited_object() == camera_3d: return
@@ -1375,7 +1353,7 @@ func _set_layer(current_layers: int, layer_number: int, value: bool) -> int:
 func _assign_default_third_person_shape(pcam: Node) -> void:
 	if _is_2d or Engine.is_editor_hint(): return
 	if pcam.follow_mode != pcam.FollowMode.THIRD_PERSON: return
-	if pcam.shape: return
+	if pcam.has_third_person_shape(): return
 
 	# Assigns a default shape to ShapeCast3D node if none is supplied
 	var pyramid_shape_data = Engine.get_singleton(&"PhysicsServer3D").call("shape_get_data",
